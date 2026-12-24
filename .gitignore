@@ -1,0 +1,42 @@
+# Environment — NEVER commit real credentials
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Generated env files
+web/.env.local
+backend/.env
+
+# Node
+node_modules/
+npm-debug.log*
+
+# Build outputs
+dist/
+.next/
+out/
+
+# Coverage
+api-tests/coverage/
+
+# Prisma
+backend/prisma/generated/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+
+# Docker volumes (local mounts)
+postgres_data/
+redis_data/

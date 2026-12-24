@@ -1,0 +1,24 @@
+{
+  "name": "restaurant-os",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "node scripts/setup-env.mjs && concurrently --kill-others-on-fail --names \"api,web\" --prefix-colors \"cyan,magenta\" \"npm run dev:backend\" \"npm run dev:web\"",
+    "dev:backend": "dotenv -e .env -- npm run dev --prefix backend",
+    "dev:web": "npm run dev --prefix web",
+    "start": "node scripts/setup-env.mjs && concurrently --kill-others-on-fail --names \"api,web\" --prefix-colors \"cyan,magenta\" \"npm run start:backend\" \"npm run start:web\"",
+    "start:backend": "dotenv -e .env -- npm run start --prefix backend",
+    "start:web": "npm run start --prefix web -- -p 3001 -H 0.0.0.0",
+    "install:all": "npm install && npm install --prefix backend && npm install --prefix web",
+    "setup": "node scripts/setup-env.mjs",
+    "db:push": "dotenv -e .env -- npm run db:push --prefix backend",
+    "db:seed": "dotenv -e .env -- npm run db:seed --prefix backend",
+    "db:studio": "dotenv -e .env -- npm run db:studio --prefix backend",
+    "db:reset": "dotenv -e .env -- npm run db:reset-demo --prefix backend",
+    "build": "npm run build --prefix backend && npm run build --prefix web"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "dotenv-cli": "^8.0.0"
+  }
+}

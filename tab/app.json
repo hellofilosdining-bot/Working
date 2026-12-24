@@ -1,0 +1,32 @@
+{
+  "expo": {
+    "name": "Restaurant OS — Tablet",
+    "slug": "restaurant-tablet",
+    "version": "1.0.0",
+    "orientation": "landscape",
+    "scheme": "restaurantostab",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "requireFullScreen": false,
+      "bundleIdentifier": "com.restaurantos.tablet"
+    },
+    "android": {
+      "package": "com.restaurantos.tablet",
+      "adaptiveIcon": {
+        "backgroundColor": "#111827"
+      }
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

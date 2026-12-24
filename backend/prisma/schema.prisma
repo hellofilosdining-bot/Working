@@ -1,0 +1,685 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────
+// ENUMS
+// ─────────────────────────────────────────
+
+enum UserRole {
+  owner
+  manager
+  waiter
+  kitchen
+}
+
+enum OrderStatus {
+  pending
+  confirmed
+  preparing
+  ready
+  delivered
+  cancelled
+}
+
+enum PaymentStatus {
+  unpaid
+  paid
+  refunded
+}
+
+enum OrderBatchStatus {
+  placed
+  confirmed
+  preparing
+  ready
+  delivered
+  cancelled
+}
+
+enum FoodTag {
+  veg
+  nonveg
+  vegan
+}
+
+enum InventoryUnit {
+  kg
+  gm
+  litre
+  ml
+  pcs
+  can
+  pkt
+}
+
+enum WastageReason {
+  processing_loss
+  spoilage
+  manual
+}
+
+enum AdjustmentReason {
+  manual_correction
+  spoilage
+  stock_check
+}
+
+enum AuditActionType {
+  PURCHASE
+  PROCESS
+  ADJUSTMENT
+  NET_DEDUCTION
+  ORDER_DEDUCTION
+  ORDER_RESTORE
+  CLOSING
+  CLOSING_ADJUSTMENT
+  ORDER_CREATED
+  ORDER_UPDATED
+  ORDER_STATUS_CHANGED
+  PAYMENT_STATUS_CHANGED
+  ORDER_CANCELLED
+  RAW_INVENTORY_ADDED
+  INVENTORY_PROCESSING
+  INVENTORY_SPOILAGE
+  INVENTORY_RECONCILIATION
+  CASH_RECONCILIATION
+  REPORT_GENERATED
+}
+
+enum LedgerDirection {
+  IN
+  OUT
+  NEUTRAL
+}
+
+enum LedgerType {
+  ORDER_REVENUE
+  INVENTORY_PURCHASE
+  SALARY_PAYMENT
+  REFUND
+  POSITIVE_CLOSING_ADJUSTMENT
+  NEGATIVE_CLOSING_ADJUSTMENT
+  MANUAL_EXPENSE
+  BONUS_PAYMENT
+  PENALTY_DEDUCTION
+}
+
+enum StaffRole {
+  kitchen_staff
+  management_staff
+  customer_service_staff
+  security_personnel
+  cleaning_staff
+}
+
+enum SalaryStatus {
+  pending
+  paid
+}
+
+enum NotificationType {
+  salary_due
+  salary_overdue
+  salary_paid
+  new_order
+  order_confirmed
+  dish_ready
+}
+
+// ─────────────────────────────────────────
+// RESTAURANT
+// ─────────────────────────────────────────
+
+model Restaurant {
+  id           String   @id @default(uuid())
+  name         String
+  address      String?
+  phone        String?
+  gstNumber    String?  @map("gst_number") @db.VarChar(15)
+  email        String?
+  currency     String   @default("INR")
+  taxRate      Decimal  @default(0.05) @db.Decimal(5, 4) @map("tax_rate")
+  taxInclusive Boolean  @default(false) @map("tax_inclusive")
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  users          RestaurantUser[]
+  menuItems      MenuItem[]
+  menuCategories MenuCategory[]
+  orders         Order[]
+  tables         Table[]
+
+  @@map("restaurants")
+}
+
+// ─────────────────────────────────────────
+// USER (Supabase Auth uid as PK)
+// ─────────────────────────────────────────
+
+model User {
+  id        String   @id  // Supabase Auth UUID
+  email     String   @unique
+  name      String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  restaurants   RestaurantUser[]
+  notifications Notification[]
+
+  @@map("users")
+}
+
+// ─────────────────────────────────────────
+// RESTAURANT ↔ USER (with role per restaurant)
+// ─────────────────────────────────────────
+
+model RestaurantUser {
+  id           String   @id @default(uuid())
+  restaurantId String   @map("restaurant_id")
+  userId       String   @map("user_id")
+  role         UserRole
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([restaurantId, userId])
+  @@map("restaurant_users")
+}
+
+// ─────────────────────────────────────────
+// MENU ITEM
+// ─────────────────────────────────────────
+
+model MenuCategory {
+  id           String   @id @default(uuid())
+  restaurantId String   @map("restaurant_id")
+  name         String
+  sortOrder    Int      @default(0) @map("sort_order")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  menuItems  MenuItem[] @relation("MenuCategoryAssignment")
+
+  @@unique([restaurantId, name])
+  @@index([restaurantId, sortOrder])
+  @@map("menu_categories")
+}
+
+model MenuItem {
+  id           String   @id @default(uuid())
+  restaurantId String   @map("restaurant_id")
+  name         String
+  description  String?
+  price        Decimal  @db.Decimal(10, 2)
+  category     String?
+  tag          FoodTag  @default(veg)
+  isAvailable  Boolean  @default(true)
+  isDeleted    Boolean  @default(false) @map("is_deleted")
+  sortOrder    Int      @default(0) @map("sort_order")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  restaurant  Restaurant    @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  categoryRef MenuCategory? @relation("MenuCategoryAssignment", fields: [restaurantId, category], references: [restaurantId, name], onDelete: Restrict, onUpdate: Cascade)
+  orderItems  OrderItem[]
+  recipes     Recipe[]
+
+  @@index([restaurantId, isAvailable])
+  @@index([restaurantId, isDeleted])
+  @@index([restaurantId, category])
+  @@map("menu_items")
+}
+
+// ─────────────────────────────────────────
+// TABLE
+// ─────────────────────────────────────────
+
+model Table {
+  id           String   @id @default(uuid())
+  restaurantId String   @map("restaurant_id")
+  name         String
+  capacity     Int      @default(2)
+  isOwnerTable Boolean  @default(false) @map("is_owner_table")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@unique([restaurantId, name])
+  @@index([restaurantId])
+  @@map("tables")
+}
+
+// ─────────────────────────────────────────
+// ORDER
+// ─────────────────────────────────────────
+
+model Order {
+  id              String        @id @default(uuid())
+  restaurantId    String        @map("restaurant_id")
+  tableNumber     String?       @map("table_number")
+  status          OrderStatus   @default(pending)
+  paymentStatus   PaymentStatus @default(unpaid) @map("payment_status")
+  isOwnerTable    Boolean       @default(false) @map("is_owner_table")
+  subtotal        Decimal       @db.Decimal(10, 2)
+  tax             Decimal       @default(0) @db.Decimal(10, 2)
+  total           Decimal       @db.Decimal(10, 2)
+  discountPercent Decimal       @default(0) @db.Decimal(5, 2) @map("discount_percent")
+  discountAmount  Decimal       @default(0) @db.Decimal(10, 2) @map("discount_amount")
+  billGeneratedAt DateTime?     @map("bill_generated_at")
+  notes           String?
+  createdBy       String        @map("created_by")
+  idempotencyKey  String?       @unique @map("idempotency_key")
+  paidAt          DateTime?     @map("paid_at")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  restaurant      Restaurant            @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  items           OrderItem[]
+  batches         OrderBatch[]
+  inventoryUsages OrderInventoryUsage[]
+
+  @@index([restaurantId, status])
+  @@index([restaurantId, createdAt])
+  @@index([restaurantId, paidAt])
+  @@map("orders")
+}
+
+// ─────────────────────────────────────────
+// ORDER BATCH
+// ─────────────────────────────────────────
+
+model OrderBatch {
+  id        String           @id @default(uuid())
+  orderId   String           @map("order_id")
+  sequence  Int
+  status    OrderBatchStatus @default(placed)
+  createdAt DateTime         @default(now()) @map("created_at")
+  updatedAt DateTime         @updatedAt @map("updated_at")
+
+  order Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  items OrderItem[]
+
+  @@unique([orderId, sequence])
+  @@index([orderId, status])
+  @@map("order_batches")
+}
+
+// ─────────────────────────────────────────
+// ORDER ITEM
+// ─────────────────────────────────────────
+
+model OrderItem {
+  id           String   @id @default(uuid())
+  orderId      String   @map("order_id")
+  orderBatchId String?  @map("order_batch_id")
+  menuItemId   String   @map("menu_item_id")
+  restaurantId String   @map("restaurant_id")
+  name         String
+  unitPrice    Decimal  @db.Decimal(10, 2) @map("unit_price")
+  quantity     Int
+  subtotal     Decimal  @db.Decimal(10, 2)
+  notes        String?
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  order    Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  batch    OrderBatch? @relation(fields: [orderBatchId], references: [id])
+  menuItem MenuItem    @relation(fields: [menuItemId], references: [id], onDelete: Restrict)
+
+  @@index([restaurantId])
+  @@index([orderId])
+  @@map("order_items")
+}
+
+// ─────────────────────────────────────────
+// ORDER INVENTORY USAGE SNAPSHOT
+// ─────────────────────────────────────────
+
+model OrderInventoryUsage {
+  id                String        @id @default(uuid())
+  orderId           String        @map("order_id")
+  restaurantId      String        @map("restaurant_id")
+  inventoryItemId   String        @map("inventory_item_id")
+  inventoryItemName String        @map("inventory_item_name")
+  quantityUsed      Decimal       @db.Decimal(12, 4) @map("quantity_used")
+  unit              InventoryUnit
+  createdAt         DateTime      @default(now()) @map("created_at")
+
+  order         Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  inventoryItem InventoryItem @relation(fields: [inventoryItemId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([restaurantId, orderId])
+  @@map("order_inventory_usages")
+}
+
+// ─────────────────────────────────────────
+// RESTAURANT CONFIG
+// ─────────────────────────────────────────
+
+model RestaurantConfig {
+  id           String   @id @default(uuid())
+  restaurantId String   @map("restaurant_id")
+  key          String
+  value        String
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@unique([restaurantId, key])
+  @@index([restaurantId])
+  @@map("restaurant_configs")
+}
+
+// ─────────────────────────────────────────
+// INVENTORY ENGINE
+// ─────────────────────────────────────────
+
+model InventoryItem {
+  id           String        @id @default(uuid())
+  restaurantId String        @map("restaurant_id")
+  name         String
+  unit         InventoryUnit
+  requiresProcessing Boolean       @default(true) @map("requires_processing")
+  isActive     Boolean       @default(true) @map("is_active")
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+
+  rawBatches            InventoryBatch[]
+  netInventory          NetInventory[]
+  processingLogsAsInput ProcessingLog[]       @relation("ProcessingInput")
+  wastageLogs           WastageLog[]
+  adjustments           InventoryAdjustment[]
+  recipes               Recipe[]
+  dailyClosings         DailyClosing[]
+  orderUsages           OrderInventoryUsage[]
+
+  @@unique([restaurantId, name, unit])
+  @@index([restaurantId, isActive])
+  @@map("inventory_items")
+}
+
+model InventoryBatch {
+  id                   String   @id @default(uuid())
+  restaurantId         String   @map("restaurant_id")
+  itemId               String   @map("item_id")
+  quantityPurchased    Decimal  @db.Decimal(12, 4) @map("quantity_purchased")
+  quantityRemaining    Decimal  @default(0) @db.Decimal(12, 4) @map("quantity_remaining")
+  purchasePricePerUnit Decimal? @db.Decimal(10, 4) @map("purchase_price_per_unit")
+  totalCost            Decimal  @db.Decimal(12, 2) @map("total_cost")
+  supplierName         String?  @map("supplier_name")
+  purchaseDate         DateTime @map("purchase_date")
+  idempotencyKey       String?  @unique @map("idempotency_key")
+  createdAt            DateTime @default(now()) @map("created_at")
+
+  item           InventoryItem   @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  processingLogs ProcessingLog[]
+
+  @@index([restaurantId, itemId])
+  @@index([restaurantId, itemId, quantityRemaining])
+  @@index([restaurantId, purchaseDate])
+  @@map("raw_inventory_batches")
+}
+
+model NetInventory {
+  id                String   @id @default(uuid())
+  restaurantId      String   @map("restaurant_id")
+  itemId            String   @map("item_id")
+  quantityAvailable Decimal  @default(0) @db.Decimal(12, 4) @map("quantity_available")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  item InventoryItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@unique([restaurantId, itemId])
+  @@index([restaurantId])
+  @@index([restaurantId, itemId])
+  @@map("net_inventory")
+}
+
+model ProcessingLog {
+  id              String   @id @default(uuid())
+  restaurantId    String   @map("restaurant_id")
+  inputItemId     String   @map("input_item_id")
+  rawBatchId      String?  @map("raw_batch_id")
+  supplierName    String?  @map("supplier_name")
+  inputQuantity   Decimal  @db.Decimal(12, 4) @map("input_quantity")
+  outputQuantity  Decimal  @db.Decimal(12, 4) @map("output_quantity")
+  wastageQuantity Decimal  @db.Decimal(12, 4) @map("wastage_quantity")
+  yieldPercentage Decimal  @db.Decimal(5, 2)  @map("yield_percentage")
+  processedBy     String   @map("processed_by")
+  idempotencyKey  String?  @unique @map("idempotency_key")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  inputItem InventoryItem   @relation("ProcessingInput", fields: [inputItemId], references: [id], onDelete: Restrict)
+  rawBatch  InventoryBatch? @relation(fields: [rawBatchId], references: [id], onDelete: Restrict)
+
+  @@index([restaurantId, inputItemId])
+  @@index([restaurantId, rawBatchId])
+  @@index([restaurantId, processedBy])
+  @@index([restaurantId, createdAt])
+  @@map("processing_logs")
+}
+
+model WastageLog {
+  id           String        @id @default(uuid())
+  restaurantId String        @map("restaurant_id")
+  itemId       String        @map("item_id")
+  quantity     Decimal       @db.Decimal(12, 4)
+  reason       WastageReason
+  referenceId  String?       @map("reference_id")
+  createdAt    DateTime      @default(now()) @map("created_at")
+
+  item InventoryItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@index([restaurantId, itemId])
+  @@index([restaurantId, createdAt])
+  @@map("wastage_logs")
+}
+
+model InventoryAdjustment {
+  id                 String           @id @default(uuid())
+  restaurantId       String           @map("restaurant_id")
+  itemId             String           @map("item_id")
+  adjustmentQuantity Decimal          @db.Decimal(12, 4) @map("adjustment_quantity")
+  reason             AdjustmentReason
+  performedBy        String           @map("performed_by")
+  idempotencyKey     String?          @unique @map("idempotency_key")
+  createdAt          DateTime         @default(now()) @map("created_at")
+
+  item InventoryItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@index([restaurantId, itemId])
+  @@index([restaurantId, createdAt])
+  @@map("inventory_adjustments")
+}
+
+// ─────────────────────────────────────────
+// RECIPES & DAILY CLOSING
+// ─────────────────────────────────────────
+
+model Recipe {
+  id                      String   @id @default(uuid())
+  restaurantId            String   @map("restaurant_id")
+  menuItemId              String   @map("menu_item_id")
+  inventoryItemId         String   @map("inventory_item_id")
+  quantityRequiredPerUnit Decimal  @db.Decimal(12, 4) @map("quantity_required_per_unit")
+  createdAt               DateTime @default(now()) @map("created_at")
+  updatedAt               DateTime @updatedAt @map("updated_at")
+
+  menuItem      MenuItem      @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  inventoryItem InventoryItem @relation(fields: [inventoryItemId], references: [id], onDelete: Restrict)
+
+  @@unique([restaurantId, menuItemId, inventoryItemId])
+  @@index([restaurantId, menuItemId])
+  @@index([restaurantId, inventoryItemId])
+  @@map("recipes")
+}
+
+model DailyClosing {
+  id                String   @id @default(uuid())
+  restaurantId      String   @map("restaurant_id")
+  itemId            String   @map("item_id")
+  closingSessionId  String?  @map("closing_session_id")
+  closingDate       DateTime @map("closing_date") @db.Date
+  expectedQuantity  Decimal  @db.Decimal(12, 4) @map("expected_quantity")
+  actualQuantity    Decimal  @db.Decimal(12, 4) @map("actual_quantity")
+  varianceQuantity  Decimal  @db.Decimal(12, 4) @map("variance_quantity")
+  variancePercent   Decimal  @default(0) @db.Decimal(12, 4) @map("variance_percent")
+  varianceNote      String?  @map("variance_note")
+  recordedBy        String   @map("recorded_by")
+  adjustmentApplied Boolean  @default(false) @map("adjustment_applied")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  item           InventoryItem   @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  closingSession ClosingSession? @relation(fields: [closingSessionId], references: [id])
+
+  @@index([restaurantId, itemId, closingDate])
+  @@index([restaurantId, closingDate])
+  @@index([restaurantId, itemId])
+  @@map("daily_closings")
+}
+
+model ClosingSession {
+  id                   String   @id @default(uuid())
+  restaurantId         String   @map("restaurant_id")
+  closingDate          DateTime @map("closing_date") @db.Date
+  performedBy          String   @map("performed_by")
+  expectedRevenue      Decimal  @db.Decimal(12, 2) @map("expected_revenue")
+  actualCash           Decimal  @db.Decimal(12, 2) @map("actual_cash")
+  actualOnlinePayments Decimal  @default(0) @db.Decimal(12, 2) @map("actual_online_payments")
+  cashVariance         Decimal  @db.Decimal(12, 2) @map("cash_variance")
+  cashVariancePercent  Decimal  @db.Decimal(12, 4) @map("cash_variance_percent")
+  cashVarianceNote     String?  @map("cash_variance_note")
+  createdAt            DateTime @default(now()) @map("created_at")
+
+  dailyClosings DailyClosing[]
+
+  @@index([restaurantId, closingDate])
+  @@map("closing_sessions")
+}
+
+model AuditLog {
+  id           String          @id @default(uuid())
+  restaurantId String          @map("restaurant_id")
+  actionType   AuditActionType @map("action_type")
+  entityType   String          @map("entity_type")
+  entityId     String          @map("entity_id")
+  performedBy  String          @map("performed_by")
+  operationId  String          @map("operation_id")
+  metadata     Json
+  createdAt    DateTime        @default(now()) @map("created_at")
+
+  @@index([restaurantId, actionType])
+  @@index([restaurantId, entityType, entityId])
+  @@index([restaurantId, createdAt])
+  @@index([restaurantId, performedBy])
+  @@index([restaurantId, operationId])
+  @@map("audit_logs")
+}
+
+model FinancialLedger {
+  id            String          @id @default(uuid())
+  restaurantId  String          @map("restaurant_id")
+  type          LedgerType
+  direction     LedgerDirection
+  amount        Decimal         @db.Decimal(12, 2)
+  description   String
+  referenceId   String          @map("reference_id")
+  referenceType String          @map("reference_type")
+  performedBy   String          @map("performed_by")
+  metadata      Json
+  createdAt     DateTime        @default(now()) @map("created_at")
+
+  @@index([restaurantId, createdAt])
+  @@index([restaurantId, type])
+  @@index([restaurantId, direction])
+  @@map("financial_ledger")
+}
+
+// ─────────────────────────────────────────
+// STAFF & SALARY
+// ─────────────────────────────────────────
+
+model Staff {
+  id           String    @id @default(uuid())
+  restaurantId String    @map("restaurant_id")
+  name         String
+  email        String
+  role         StaffRole
+  joiningDate  DateTime  @map("joining_date") @db.Date
+  baseSalary   Decimal   @db.Decimal(12, 2) @map("base_salary")
+  salaryDueDay Int       @map("salary_due_day")
+  isActive     Boolean   @default(true) @map("is_active")
+  deletedAt    DateTime? @map("deleted_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  salaryRecords SalaryRecord[]
+
+  @@unique([restaurantId, email])
+  @@index([restaurantId, isActive])
+  @@map("staff")
+}
+
+model SalaryRecord {
+  id           String       @id @default(uuid())
+  restaurantId String       @map("restaurant_id")
+  staffId      String       @map("staff_id")
+  salaryMonth  String       @map("salary_month")
+  staffName    String?      @map("staff_name")
+  staffEmail   String?      @map("staff_email")
+  staffRole    StaffRole?   @map("staff_role")
+  baseAmount   Decimal      @db.Decimal(12, 2) @map("base_amount")
+  adjustments  Json         @default("[]")
+  finalAmount  Decimal      @db.Decimal(12, 2) @map("final_amount")
+  dueDate      DateTime     @map("due_date") @db.Date
+  status       SalaryStatus @default(pending)
+  paidAt       DateTime?    @map("paid_at")
+  paidBy       String?      @map("paid_by")
+  feedback     String?
+  operationId  String       @map("operation_id")
+  createdAt    DateTime     @default(now()) @map("created_at")
+  updatedAt    DateTime     @updatedAt @map("updated_at")
+
+  staff Staff @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@unique([staffId, salaryMonth])
+  @@index([restaurantId, salaryMonth])
+  @@index([restaurantId, status])
+  @@index([restaurantId, dueDate, status])
+  @@map("salary_records")
+}
+
+// ─────────────────────────────────────────
+// NOTIFICATIONS
+// ─────────────────────────────────────────
+
+model Notification {
+  id           String           @id @default(uuid())
+  userId       String           @map("user_id")
+  restaurantId String           @map("restaurant_id")
+  title        String
+  message      String
+  type         NotificationType
+  isRead       Boolean          @default(false) @map("is_read")
+  createdAt    DateTime         @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@index([userId, createdAt])
+  @@index([restaurantId])
+  @@map("notifications")
+}

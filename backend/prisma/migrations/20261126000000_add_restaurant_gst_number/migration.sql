@@ -1,0 +1,2 @@
+ALTER TABLE "restaurants"
+ADD COLUMN IF NOT EXISTS "gst_number" VARCHAR(15) DEFAULT NULL;
