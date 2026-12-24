@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { OrderStatus, PaymentStatus } from '@prisma/client';
+import { OrderStatus, OrderType, PaymentStatus } from '@prisma/client';
 
 // Maximum quantity for a single line item — prevents fat-finger entries.
 const MAX_ITEM_QTY = 50;
@@ -15,6 +15,9 @@ export const orderItemInputSchema = z.object({
 export const createOrderSchema = z.object({
   tableNumber: z.string().max(20).optional(),
   notes: z.string().max(500).optional(),
+  orderType: z.nativeEnum(OrderType).default('DINE_IN'),
+  customerName: z.string().max(100).optional(),
+  customerPhone: z.string().max(20).optional(),
   // Max 50 line items per order to prevent abuse and runaway transactions
   items: z.array(orderItemInputSchema).min(0).max(50),
   // When true: items whose menu items have no recipe are allowed through without
@@ -90,6 +93,7 @@ export type UpdateOrderItemInput = z.infer<typeof updateOrderItemSchema>;
 export const listOrdersQuerySchema = z.object({
   status: z.nativeEnum(OrderStatus).optional(),
   paymentStatus: z.nativeEnum(PaymentStatus).optional(),
+  orderType: z.nativeEnum(OrderType).optional(),
   tableNumber: z.string().max(20).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
   offset: z.coerce.number().int().min(0).default(0),

@@ -132,6 +132,11 @@ enum NotificationType {
   dish_ready
 }
 
+enum OrderType {
+  DINE_IN
+  TAKEAWAY
+}
+
 // ─────────────────────────────────────────
 // RESTAURANT
 // ─────────────────────────────────────────
@@ -279,6 +284,9 @@ model Order {
   discountPercent Decimal       @default(0) @db.Decimal(5, 2) @map("discount_percent")
   discountAmount  Decimal       @default(0) @db.Decimal(10, 2) @map("discount_amount")
   billGeneratedAt DateTime?     @map("bill_generated_at")
+  orderType       OrderType     @default(DINE_IN) @map("order_type")
+  customerName    String?       @map("customer_name")
+  customerPhone   String?       @map("customer_phone")
   notes           String?
   createdBy       String        @map("created_by")
   idempotencyKey  String?       @unique @map("idempotency_key")

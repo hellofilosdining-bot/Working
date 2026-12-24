@@ -14,6 +14,8 @@ interface Props {
   onIncrement: () => void;
   onDecrement: () => void;
   onRemove: () => void;
+  /** When true the item cannot be removed and cannot go below qty 1. */
+  isRequired?: boolean;
 }
 
 const TAG_DOT: Record<string, string> = {
@@ -22,8 +24,9 @@ const TAG_DOT: Record<string, string> = {
   vegan:  'bg-yellow-400',
 };
 
-export function OrderItemRow({ item, currency, onIncrement, onDecrement, onRemove }: Props) {
-  const lineTotal = parseFloat(item.price) * item.quantity;
+export function OrderItemRow({ item, currency, onIncrement, onDecrement, onRemove, isRequired }: Props) {
+  const lineTotal   = parseFloat(item.price) * item.quantity;
+  const atMinimum   = isRequired && item.quantity <= 1;
 
   return (
     <div className="flex items-start gap-2 py-2.5 px-3 hover:bg-gray-50 rounded-lg">
@@ -32,7 +35,14 @@ export function OrderItemRow({ item, currency, onIncrement, onDecrement, onRemov
 
       {/* Name + price per unit */}
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-semibold text-gray-900 leading-tight truncate">{item.name}</p>
+        <div className="flex items-center gap-1.5">
+          <p className="text-sm font-semibold text-gray-900 leading-tight truncate">{item.name}</p>
+          {isRequired && (
+            <span className="flex-shrink-0 rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-bold text-orange-600 leading-none">
+              required
+            </span>
+          )}
+        </div>
         <p className="text-xs text-gray-400">{currency}{parseFloat(item.price).toFixed(2)} each</p>
       </div>
 
@@ -41,7 +51,12 @@ export function OrderItemRow({ item, currency, onIncrement, onDecrement, onRemov
         <button
           type="button"
           onClick={onDecrement}
-          className="flex h-6 w-6 items-center justify-center rounded-md border border-gray-200 text-gray-500 hover:border-red-300 hover:text-red-500 text-sm font-bold transition-colors"
+          disabled={atMinimum}
+          title={atMinimum ? 'Minimum 1 required for takeaway' : undefined}
+          className={`flex h-6 w-6 items-center justify-center rounded-md border text-sm font-bold transition-colors
+            ${atMinimum
+              ? 'border-gray-100 text-gray-300 cursor-not-allowed'
+              : 'border-gray-200 text-gray-500 hover:border-red-300 hover:text-red-500'}`}
         >
           −
         </button>
@@ -60,17 +75,21 @@ export function OrderItemRow({ item, currency, onIncrement, onDecrement, onRemov
         {currency}{lineTotal.toFixed(2)}
       </p>
 
-      {/* Remove */}
-      <button
-        type="button"
-        onClick={onRemove}
-        title="Remove"
-        className="flex-shrink-0 rounded p-0.5 text-gray-300 hover:text-red-500 transition-colors"
-      >
-        <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-        </svg>
-      </button>
+      {/* Remove — hidden for required items */}
+      {isRequired ? (
+        <span className="flex-shrink-0 w-5" />
+      ) : (
+        <button
+          type="button"
+          onClick={onRemove}
+          title="Remove"
+          className="flex-shrink-0 rounded p-0.5 text-gray-300 hover:text-red-500 transition-colors"
+        >
+          <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      )}
     </div>
   );
 }

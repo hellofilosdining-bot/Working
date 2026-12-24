@@ -64,7 +64,9 @@ export const ordersController = {
     );
     if (created) {
       emitToRestaurant(restaurantId, 'kitchen-order-received');
-      const table = body.tableNumber ? `Table ${body.tableNumber}` : 'A table';
+      const table = body.orderType === 'TAKEAWAY'
+        ? (body.customerName ? `Takeaway – ${body.customerName}` : 'Takeaway')
+        : (body.tableNumber ? `Table ${body.tableNumber}` : 'A table');
       const itemCount = body.items.reduce((sum, item) => sum + item.quantity, 0);
       await notifyKitchen(req, restaurantId, {
         type: 'new_order',

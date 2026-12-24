@@ -1,5 +1,7 @@
 // ── Enums (mirror backend Prisma enums) ─────────────────────────────────────
 
+export type OrderType = 'DINE_IN' | 'TAKEAWAY';
+
 export type UserRole = 'owner' | 'manager' | 'waiter' | 'kitchen';
 
 export type OrderStatus =
@@ -176,6 +178,9 @@ export interface Order {
   id: string;
   restaurantId: string;
   tableNumber?: string;
+  orderType: OrderType;
+  customerName?: string | null;
+  customerPhone?: string | null;
   status: OrderStatus;
   paymentStatus: PaymentStatus;
   isOwnerTable: boolean;

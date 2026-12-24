@@ -33,13 +33,26 @@ export default function OrderDetailPage({ params }: { params: Promise<{ orderId:
 
       <div className="flex items-start justify-between">
         <div>
-          <h1 className="text-xl font-bold text-gray-900">
-            {order.tableNumber ? `Table ${order.tableNumber}` : 'No Table'}
-          </h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-xl font-bold text-gray-900">
+              {order.orderType === 'TAKEAWAY'
+                ? (order.customerName ?? 'Takeaway Order')
+                : order.tableNumber ? `Table ${order.tableNumber}` : 'No Table'}
+            </h1>
+            {order.orderType === 'TAKEAWAY' && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-bold text-orange-700">
+                <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" /></svg>
+                Takeaway
+              </span>
+            )}
+          </div>
           <p className="text-xs text-gray-400 font-mono mt-1">{order.id}</p>
           <p className="text-sm text-gray-500 mt-1">
             {format(new Date(order.createdAt), 'EEEE, MMM d · HH:mm')}
           </p>
+          {order.orderType === 'TAKEAWAY' && order.customerPhone && (
+            <p className="text-sm text-gray-500 mt-0.5">📞 {order.customerPhone}</p>
+          )}
         </div>
         <div className="flex flex-col items-end gap-2">
           <div className="flex gap-2">

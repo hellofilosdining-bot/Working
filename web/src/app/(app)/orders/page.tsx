@@ -68,6 +68,8 @@ const ORDER_NEXT_LABEL: Record<string, string> = {
 interface BatchCardProps {
   batch: OrderBatch;
   tableNumber?: string;
+  orderType?: string;
+  customerName?: string | null;
   orderId: string;
   orderStatus: OrderStatus;
   restaurantId: string;
@@ -176,7 +178,7 @@ function CancelBatchButton({
 }
 
 function BatchCard({
-  batch, tableNumber, orderId, orderStatus, restaurantId, canCancelOrder, showCancelOrder,
+  batch, tableNumber, orderType, customerName, orderId, orderStatus, restaurantId, canCancelOrder, showCancelOrder,
 }: BatchCardProps) {
   const updateBatch = useUpdateBatchStatus(restaurantId);
   const nextStatuses = BATCH_TRANSITIONS[batch.status] ?? [];
@@ -202,7 +204,17 @@ function BatchCard({
           <span className="text-sm font-bold text-gray-700">Batch #{batch.sequence}</span>
         </div>
         <div className="text-right">
-          {tableNumber && <p className="text-sm font-semibold text-gray-800">Table {tableNumber}</p>}
+          {orderType === 'TAKEAWAY' ? (
+            <div>
+              <span className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-2 py-0.5 text-xs font-bold text-orange-700">
+                <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" /></svg>
+                Takeaway
+              </span>
+              {customerName && <p className="mt-0.5 text-xs font-medium text-gray-600">{customerName}</p>}
+            </div>
+          ) : (
+            tableNumber && <p className="text-sm font-semibold text-gray-800">Table {tableNumber}</p>
+          )}
           <p className="text-xs text-gray-400">
             {formatDistanceToNow(new Date(batch.createdAt), { addSuffix: true })}
           </p>
@@ -296,7 +308,17 @@ function LegacyCard({ order, restaurantId, canCancelOrder }: LegacyCardProps) {
           <span className="text-xs text-gray-400 font-mono">{order.id.slice(0, 6)}</span>
         </div>
         <div className="text-right">
-          {order.tableNumber && <p className="text-sm font-semibold text-gray-800">Table {order.tableNumber}</p>}
+          {order.orderType === 'TAKEAWAY' ? (
+            <div>
+              <span className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-2 py-0.5 text-xs font-bold text-orange-700">
+                <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" /></svg>
+                Takeaway
+              </span>
+              {order.customerName && <p className="mt-0.5 text-xs font-medium text-gray-600">{order.customerName}</p>}
+            </div>
+          ) : (
+            order.tableNumber && <p className="text-sm font-semibold text-gray-800">Table {order.tableNumber}</p>
+          )}
           <p className="text-xs text-gray-400">
             {formatDistanceToNow(new Date(order.createdAt), { addSuffix: true })}
           </p>
@@ -351,10 +373,12 @@ export default function KDSPage() {
   const permissions = usePermissions();
   const router = useRouter();
   const [showDone, setShowDone] = useState(false);
+  const [orderTypeFilter, setOrderTypeFilter] = useState<'ALL' | 'DINE_IN' | 'TAKEAWAY'>('ALL');
 
   // Hooks must be called unconditionally (rules of hooks) — redirect is a side effect
   const { data, isLoading, error } = useOrders(restaurantId, {
     paymentStatus: 'unpaid',
+    orderType: orderTypeFilter === 'ALL' ? undefined : orderTypeFilter,
     limit: 100,
   });
 
@@ -395,6 +419,8 @@ export default function KDSPage() {
     (order.batches ?? []).map((batch) => ({
       ...batch,
       tableNumber: order.tableNumber,
+      orderType: order.orderType,
+      customerName: order.customerName,
       orderId: order.id,
       orderStatus: order.status,
     })),
@@ -433,14 +459,32 @@ export default function KDSPage() {
             {totalActive} active{doneBatches.length > 0 && ` · ${doneBatches.length} completed`}
           </p>
         </div>
-        {doneBatches.length > 0 && (
-          <button
-            onClick={() => setShowDone((v) => !v)}
-            className="text-sm font-medium text-gray-500 hover:text-gray-900 transition-colors"
-          >
-            {showDone ? 'Hide' : 'Show'} completed
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          {/* Order type filter tabs */}
+          <div className="flex rounded-lg border border-gray-200 bg-gray-50 p-0.5 text-sm">
+            {(['ALL', 'DINE_IN', 'TAKEAWAY'] as const).map((type) => (
+              <button
+                key={type}
+                onClick={() => setOrderTypeFilter(type)}
+                className={`rounded-md px-3 py-1 font-medium transition-colors ${
+                  orderTypeFilter === type
+                    ? 'bg-white text-gray-900 shadow-sm'
+                    : 'text-gray-500 hover:text-gray-700'
+                }`}
+              >
+                {type === 'ALL' ? 'All' : type === 'DINE_IN' ? 'Dine-in' : 'Takeaway'}
+              </button>
+            ))}
+          </div>
+          {doneBatches.length > 0 && (
+            <button
+              onClick={() => setShowDone((v) => !v)}
+              className="text-sm font-medium text-gray-500 hover:text-gray-900 transition-colors"
+            >
+              {showDone ? 'Hide' : 'Show'} completed
+            </button>
+          )}
+        </div>
       </div>
 
       {error && <ErrorMessage error={error} />}
@@ -459,6 +503,8 @@ export default function KDSPage() {
               key={batch.id}
               batch={batch}
               tableNumber={batch.tableNumber ?? undefined}
+              orderType={batch.orderType}
+              customerName={batch.customerName}
               orderId={batch.orderId}
               orderStatus={batch.orderStatus}
               restaurantId={restaurantId}
@@ -492,6 +538,8 @@ export default function KDSPage() {
                 key={batch.id}
                 batch={batch}
                 tableNumber={batch.tableNumber ?? undefined}
+                orderType={batch.orderType}
+                customerName={batch.customerName}
                 orderId={batch.orderId}
                 orderStatus={batch.orderStatus}
                 restaurantId={restaurantId}

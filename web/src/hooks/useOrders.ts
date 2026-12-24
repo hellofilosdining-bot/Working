@@ -1,11 +1,12 @@
 'use client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { del, get, patch, post, rPath } from '@/lib/api';
-import type { BatchStatus, Order, OrderBatch, OrderStatus, OrdersListResponse, PaymentStatus } from '@/lib/types';
+import type { BatchStatus, Order, OrderBatch, OrderStatus, OrdersListResponse, OrderType, PaymentStatus } from '@/lib/types';
 
 interface ListOrdersParams {
   status?: OrderStatus;
   paymentStatus?: PaymentStatus;
+  orderType?: OrderType;
   limit?: number;
   offset?: number;
 }
@@ -14,6 +15,7 @@ export function useOrders(restaurantId: string, params: ListOrdersParams = {}) {
   const qs = new URLSearchParams();
   if (params.status) qs.set('status', params.status);
   if (params.paymentStatus) qs.set('paymentStatus', params.paymentStatus);
+  if (params.orderType) qs.set('orderType', params.orderType);
   qs.set('limit', String(params.limit ?? 50));
   qs.set('offset', String(params.offset ?? 0));
 
@@ -26,6 +28,17 @@ export function useOrders(restaurantId: string, params: ListOrdersParams = {}) {
   });
 }
 
+/** Fetches active (unpaid) takeaway orders and polls every 15 s. */
+export function useTakeawayOrders(restaurantId: string) {
+  const qs = new URLSearchParams({ orderType: 'TAKEAWAY', paymentStatus: 'unpaid', limit: '50', offset: '0' });
+  return useQuery<OrdersListResponse>({
+    queryKey: ['orders', restaurantId, { orderType: 'TAKEAWAY', paymentStatus: 'unpaid' }],
+    queryFn: ({ signal }) => get(rPath(restaurantId, `/orders?${qs}`), { signal }),
+    enabled: !!restaurantId,
+    refetchInterval: 15_000,
+    staleTime: 8_000,
+  });
+}
 /** Fetches active (unpaid) orders for a specific table and polls every 8 s. */
 export function useOrdersByTable(restaurantId: string, tableNumber: string) {
   const qs = new URLSearchParams({ tableNumber, paymentStatus: 'unpaid', limit: '50', offset: '0' });
@@ -51,6 +64,9 @@ export function useOrder(restaurantId: string, orderId: string) {
 export interface CreateOrderPayload {
   tableNumber?: string;
   notes?: string;
+  orderType?: OrderType;
+  customerName?: string;
+  customerPhone?: string;
   items: { menuItemId: string; quantity: number; notes?: string }[];
   allowMissingRecipes?: boolean;
   idempotencyKey: string;
